@@ -29,8 +29,9 @@ article{position:relative;background:var(--card);border:1px solid var(--line);bo
 .pl div{flex:1}.pl small{display:block;color:var(--mute)}
 .off{opacity:.45}
 button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--ink);cursor:pointer}
-.rent{display:flex;align-items:baseline;gap:6px}.st{margin-left:auto;font-size:15px;align-self:center}
+.rent{display:flex;align-items:baseline;gap:6px}.st{margin-left:auto;font-size:15px;align-self:center;white-space:nowrap}
 .st.on{background:#f5b301;border-color:#f5b301;font-weight:600}
+.lk{font-size:12px;background:#fde9a8;color:#5a4300;border-radius:99px;padding:3px 8px;margin-left:auto;align-self:center;white-space:nowrap}.lk~.st,.lk~.lk{margin-left:0}
 .hide{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
 #n button{margin-left:6px}
 .rent small{font-size:13px;font-weight:400;color:var(--mute)}
@@ -46,14 +47,14 @@ h2{margin:0;font-size:15px;font-weight:600}
 footer{max-width:1100px;margin:auto;padding:8px 16px 40px;color:var(--mute);font-size:13px}
 </style></head><body>
 <header><h1>JB rentals, best value</h1>
-<p>Whole homes you can rent now, ranked for you. Score is looks, walk to Anytime Fitness, move-in ready, area, flex and price. Swipe the photos. Checked 2026-12-07. Tap the green button to ask on WhatsApp.</p></header>
+<p>Whole homes you can rent now, ranked for you. Score is looks, walk to Anytime Fitness, move-in ready, area, flex and price. Swipe the photos. Checked 2026-12-07. Tap the green button to ask on WhatsApp. <span id="live"></span></p></header>
 <div class="bar"><div>
 <select id="type"><option value="">House and condo</option><option value="landed">Landed house</option><option value="condo">Condo</option></select>
 <select id="max"><option value="">Any rent</option><option value="2000">Up to RM2,000</option><option value="3000">Up to RM3,000</option><option value="4500">Up to RM4,500</option><option value="7000">Up to RM7,000</option></select>
 <select id="area"><option value="">All areas</option></select>
 <select id="gym"><option value="12">Gym walk about 10 min</option><option value="20">Gym walk up to 20 min</option><option value="">Any gym distance</option></select>
 <select id="furn"><option value="fully">Fully furnished</option><option value="">Any furnishing</option></select>
-<select id="view"><option value="">All homes</option><option value="star">My shortlist</option><option value="hid">Hidden by me</option></select>
+<select id="view"><option value="">All homes</option><option value="star">My stars</option><option value="their">Their stars</option><option value="both">We both like</option><option value="hid">Hidden by me</option></select>
 <select id="sort"><option value="score">My ranking</option><option value="looks">Nicest looking first</option><option value="psf">Most space per ringgit</option><option value="rent_rm">Cheapest first</option><option value="new">Newest first</option></select>
 </div></div>
 <details id="places"><summary>Places ranked</summary><div id="pl"></div></details>
@@ -66,14 +67,21 @@ const rm=n=>'RM'+Number(n).toLocaleString('en-MY');
 $('area').innerHTML+=[...new Set(L.map(l=>l.area))].sort().map(a=>'<option>'+esc(a)+'</option>').join('');
 const TIER={S:['S tier. Go see these first','Look great, gym is a short walk, good area, fair price'],A:['A tier. Strong','One small thing short of S'],B:['B tier. Fine','Nice home, but the gym is far or the area is quiet'],C:['C tier. Skip unless you love it','Plain looks, not fully furnished, or far from everything']};
 const by={score:(x,y)=>y.score-x.score,looks:(x,y)=>(y.looks??0)-(x.looks??0)||x.rent_rm-y.rent_rm,new:(x,y)=>String(y.posted_date).localeCompare(String(x.posted_date)),psf:(x,y)=>(x.psf??9e9)-(y.psf??9e9),rent_rm:(x,y)=>x.rent_rm-y.rent_rm};
-const S=Object.assign({star:{},home:{},place:{},area:{}},JSON.parse(localStorage.jbr||'{}'));let only='';
-// A list link carries the stars and hides in the address, so it opens the same on any phone
-const inL=location.hash.match(/^#s=(.+)/);if(inL){try{const T=JSON.parse(decodeURIComponent(escape(atob(inL[1]))));if(!Object.values(S).some(o=>Object.keys(o).length)||confirm('Load the list from this link? It replaces the stars and hides saved on this device.'))Object.assign(S,{star:{},home:{},place:{},area:{}},T),localStorage.jbr=JSON.stringify(S)}catch(e){}history.replaceState(null,'',location.pathname)}
-const hid=l=>S.home[l.listing_url]||S.place[l.pk]||S.area[l.area];
+// One shared list for two people, kept online by jb-list.ts. D holds everyone's marks, S is mine. A saved copy on the phone shows first.
+const WHO=['Cason','Chloe'],blank=()=>({star:{},home:{},place:{},area:{}}),API='https://jzdthyaaeqjygewetaoc.supabase.co/functions/v1/jb-list';
+let me=localStorage.jbrWho||'',D=Object.assign({Cason:blank(),Chloe:blank()},JSON.parse(localStorage.jbrAll||'{}')),S,other,only='',busy=0;
+const use=()=>{S=D[me]||blank();other=WHO.find(w=>w!==me);$('view').options[2].text=me?other+"'s stars":'Their stars'};
+const hit=(M,l)=>M.home[l.listing_url]||M.place[l.pk]||M.area[l.area],hid=l=>hit(S,l);
+const likes=l=>WHO.filter(w=>w!==me&&D[w].star[l.listing_url]),nope=l=>WHO.filter(w=>w!==me&&hit(D[w],l));
+const sig=o=>JSON.stringify(WHO.map(w=>Object.keys(blank()).map(a=>Object.keys(o[w][a]).sort())));
+const sync=body=>{busy++;fetch(API,body?{method:'POST',body:JSON.stringify(body)}:{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(T=>{$('live').textContent='Shared list is live.';if(--busy||sig(T)===sig(D))return;D=T;localStorage.jbrAll=JSON.stringify(D);use();draw()},()=>{busy--;$('live').textContent='No connection. Changes may not save.'})};
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,k=b.dataset.k;
-  if(a==='share'){const u=location.origin+location.pathname+'#s='+btoa(unescape(encodeURIComponent(JSON.stringify(S))));(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>alert('Link copied. Open it on any phone or send it to someone to see the same stars and hides.'),()=>prompt('Copy this link',u));return}
-  if(a==='only')only=only===k?'':k;else if(a==='reset'){if(confirm('Clear all stars and hidden homes?'))S.star={},S.home={},S.place={},S.area={}}else S[a][k]?delete S[a][k]:S[a][k]=1;
-  localStorage.jbr=JSON.stringify(S);draw()};
+  if(a==='only')only=only===k?'':k;
+  else if(a==='me'){me=localStorage.jbrWho=k;use();const old=JSON.parse(localStorage.jbr||'{}');localStorage.removeItem('jbr');for(const x in S)for(const y in old[x]||{})S[x][y]=1,sync({who:me,a:x,k:y,v:1})}
+  else if(!me)return alert('First tap your name at the top of the list.');
+  else if(a==='reset'){if(!confirm('Clear all of your own stars and hides? '+other+"'s stay."))return;D[me]=blank();use();sync({who:me,a})}
+  else{const v=S[a][k]?0:1;v?S[a][k]=1:delete S[a][k];sync({who:me,a,k,v})}
+  localStorage.jbrAll=JSON.stringify(D);draw()};
 function places(pool){
   const m=new Map();pool.forEach(l=>{const p=m.get(l.pk)||m.set(l.pk,{pk:l.pk,name:l.place,area:l.area,best:0,n:0,from:9e9,walk:l.walk,tier:l.tier}).get(l.pk);if(l.score>p.best)p.best=l.score,p.tier=l.tier;p.n++;p.from=Math.min(p.from,l.rent_rm)});
   const ps=[...m.values()].sort((a,b)=>b.best-a.best);$('places').firstElementChild.textContent='Places ranked ('+ps.length+'). Tap to open, hide the ones you do not like';
@@ -83,16 +91,18 @@ function draw(){
   const t=$('type').value,m=+$('max').value,a=$('area').value,f=$('furn').value,g=+$('gym').value;
   const v=$('view').value;
   const pool=L.filter(l=>(!t||l.type===t)&&(!m||l.rent_rm<=m)&&(!a||l.area===a)&&(!f||/fully/i.test(l.furnishing))&&(!g||l.walk!=null&&l.walk<=g));places(pool);
-  const rows=pool.filter(l=>(!only||l.pk===only)&&(v==='hid'?hid(l):!hid(l)&&(!v||S.star[l.listing_url]))).sort(by[$('sort').value]);
-  const nh=pool.filter(hid).length,ns=pool.filter(l=>S.star[l.listing_url]).length;
-  $('n').innerHTML=rows.length+' homes shown · '+ns+' starred · '+nh+' hidden'+(only?'<button data-a="only" data-k="'+esc(only)+'">Show all places</button>':'')+(ns+nh?'<button data-a="share">Copy my list link</button><button data-a="reset">Reset</button>':'');
+  const mine=l=>S.star[l.listing_url],is={hid,their:l=>likes(l).length,both:l=>mine(l)&&likes(l).length,star:l=>mine(l)&&!hid(l),'':l=>!hid(l)},show=is[v];
+  const rows=pool.filter(l=>(!only||l.pk===only)&&show(l)).sort(by[$('sort').value]);
+  const nh=pool.filter(hid).length,ns=pool.filter(mine).length;
+  $('n').innerHTML=(me?'You are <b>'+me+'</b><button data-a="me" data-k="'+other+'">I am '+other+'</button><br>':'<b>Who are you?</b>'+WHO.map(w=>'<button data-a="me" data-k="'+w+'">'+w+'</button>').join('')+'<br>')
+    +rows.length+' homes shown · you starred '+ns+' · '+pool.filter(is.their).length+' starred by '+(me?other:'others')+' · '+pool.filter(is.both).length+' you both like · '+nh+' hidden'+(only?'<button data-a="only" data-k="'+esc(only)+'">Show all places</button>':'')+(ns+nh?'<button data-a="reset">Reset mine</button>':'');
   const tiered=$('sort').value==='score';
   $('list').innerHTML=rows.map((l,i)=>{
     const msg='hi, saw your listing on '+l.site+' for '+l.title+' ('+rm(l.rent_rm)+'). is it still available? can i view this week?\n'+l.listing_url;
     const ph=l.photos?.length?l.photos:[l.photo_url].filter(Boolean);
     return (tiered&&l.tier!==rows[i-1]?.tier?'<div class="tier"><b>'+TIER[l.tier][0]+'</b><span>'+TIER[l.tier][1]+'</span></div>':'')+'<article><div class="ph">'+ph.map(u=>'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(u)+'" alt="">').join('')+'</div>'
     +'<span class="tag">'+(tiered?'#'+(i+1)+' · ':'')+l.tier+' tier · '+l.score+'/100'+(l.looks?' · looks '+l.looks+'/10':'')+'</span>'+(ph.length>1?'<span class="cnt">swipe · '+ph.length+' photos</span>':'')+'<div class="bd">'
-    +'<div class="rent">'+rm(l.rent_rm)+' <small>a month'+(l.psf?' · RM'+l.psf.toFixed(2)+' per sqft':'')+'</small><button class="st'+(S.star[l.listing_url]?' on':'')+'" data-a="star" data-k="'+esc(l.listing_url)+'">'+(S.star[l.listing_url]?'★ Starred':'☆ Star')+'</button></div>'
+    +'<div class="rent">'+rm(l.rent_rm)+' <small>a month'+(l.psf?' · RM'+l.psf.toFixed(2)+' per sqft':'')+'</small>'+likes(l).map(w=>'<span class="lk">★ '+w+'</span>').join('')+'<button class="st'+(mine(l)?' on':'')+'" data-a="star" data-k="'+esc(l.listing_url)+'">'+(mine(l)?likes(l).length?'★ Both like':'★ Starred':'☆ Star')+'</button></div>'
     +'<h2>'+esc(l.project&&!l.title.toLowerCase().includes(l.project.toLowerCase().slice(0,8))?l.project+'. '+l.title:l.title)+'</h2>'
     +'<div class="meta">'+esc([l.area,l.type==='landed'?'Landed':'Condo',l.bedrooms&&l.bedrooms+' bed',l.bathrooms&&l.bathrooms+' bath',l.sqft&&Number(l.sqft).toLocaleString()+' sqft',l.furnishing&&l.furnishing.toLowerCase()].filter(Boolean).join(' · '))+'</div>'
     +'<div class="why">'+esc(l.mine)+'</div>'
@@ -101,8 +111,9 @@ function draw(){
     +'<div class="who">'+esc([l.contact_name,l.agency,l.phone&&'+'+l.phone,l.posted_date&&'posted '+l.posted_date].filter(Boolean).join(' · '))+'</div>'
     +'<div class="btns">'+(l.phone?'<a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+l.phone+'?text='+encodeURIComponent(msg)+'">WhatsApp '+esc((l.contact_name||'agent').split(' ')[0])+'</a>':'')
     +'<a class="ln" target="_blank" rel="noopener" href="'+esc(l.listing_url)+'">See listing</a></div>'
-    +'<div class="hide">'+(hid(l)?'Bring back:':'Not for me:')+[['home',l.listing_url,'this home'],['place',l.pk,'all of '+l.place],['area',l.area,'all of '+l.area]].filter(x=>!hid(l)||S[x[0]][x[1]]).map(x=>'<button data-a="'+x[0]+'" data-k="'+esc(x[1])+'">'+esc(x[2])+'</button>').join('')+'</div></div></article>';
+    +'<div class="hide">'+(hid(l)?'Bring back:':'Not for me:')+[['home',l.listing_url,'this home'],['place',l.pk,'all of '+l.place],['area',l.area,'all of '+l.area]].filter(x=>!hid(l)||S[x[0]][x[1]]).map(x=>'<button data-a="'+x[0]+'" data-k="'+esc(x[1])+'">'+esc(x[2])+'</button>').join('')+nope(l).map(w=>' · '+w+' hid this').join('')+'</div></div></article>';
   }).join('');
 }
-document.querySelectorAll('select').forEach(e=>e.onchange=draw);draw();
+document.querySelectorAll('select').forEach(e=>e.onchange=draw);use();draw();sync();
+setInterval(()=>document.hidden||busy||sync(),8000);document.onvisibilitychange=()=>document.hidden||sync();
 </script></body></html>
