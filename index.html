@@ -67,8 +67,11 @@ $('area').innerHTML+=[...new Set(L.map(l=>l.area))].sort().map(a=>'<option>'+esc
 const TIER={S:['S tier. Go see these first','Look great, gym is a short walk, good area, fair price'],A:['A tier. Strong','One small thing short of S'],B:['B tier. Fine','Nice home, but the gym is far or the area is quiet'],C:['C tier. Skip unless you love it','Plain looks, not fully furnished, or far from everything']};
 const by={score:(x,y)=>y.score-x.score,looks:(x,y)=>(y.looks??0)-(x.looks??0)||x.rent_rm-y.rent_rm,new:(x,y)=>String(y.posted_date).localeCompare(String(x.posted_date)),psf:(x,y)=>(x.psf??9e9)-(y.psf??9e9),rent_rm:(x,y)=>x.rent_rm-y.rent_rm};
 const S=Object.assign({star:{},home:{},place:{},area:{}},JSON.parse(localStorage.jbr||'{}'));let only='';
+// A list link carries the stars and hides in the address, so it opens the same on any phone
+const inL=location.hash.match(/^#s=(.+)/);if(inL){try{const T=JSON.parse(decodeURIComponent(escape(atob(inL[1]))));if(!Object.values(S).some(o=>Object.keys(o).length)||confirm('Load the list from this link? It replaces the stars and hides saved on this device.'))Object.assign(S,{star:{},home:{},place:{},area:{}},T),localStorage.jbr=JSON.stringify(S)}catch(e){}history.replaceState(null,'',location.pathname)}
 const hid=l=>S.home[l.listing_url]||S.place[l.pk]||S.area[l.area];
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,k=b.dataset.k;
+  if(a==='share'){const u=location.origin+location.pathname+'#s='+btoa(unescape(encodeURIComponent(JSON.stringify(S))));(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>alert('Link copied. Open it on any phone or send it to someone to see the same stars and hides.'),()=>prompt('Copy this link',u));return}
   if(a==='only')only=only===k?'':k;else if(a==='reset'){if(confirm('Clear all stars and hidden homes?'))S.star={},S.home={},S.place={},S.area={}}else S[a][k]?delete S[a][k]:S[a][k]=1;
   localStorage.jbr=JSON.stringify(S);draw()};
 function places(pool){
@@ -82,7 +85,7 @@ function draw(){
   const pool=L.filter(l=>(!t||l.type===t)&&(!m||l.rent_rm<=m)&&(!a||l.area===a)&&(!f||/fully/i.test(l.furnishing))&&(!g||l.walk!=null&&l.walk<=g));places(pool);
   const rows=pool.filter(l=>(!only||l.pk===only)&&(v==='hid'?hid(l):!hid(l)&&(!v||S.star[l.listing_url]))).sort(by[$('sort').value]);
   const nh=pool.filter(hid).length,ns=pool.filter(l=>S.star[l.listing_url]).length;
-  $('n').innerHTML=rows.length+' homes shown · '+ns+' starred · '+nh+' hidden'+(only?'<button data-a="only" data-k="'+esc(only)+'">Show all places</button>':'')+(ns+nh?'<button data-a="reset">Reset</button>':'');
+  $('n').innerHTML=rows.length+' homes shown · '+ns+' starred · '+nh+' hidden'+(only?'<button data-a="only" data-k="'+esc(only)+'">Show all places</button>':'')+(ns+nh?'<button data-a="share">Copy my list link</button><button data-a="reset">Reset</button>':'');
   const tiered=$('sort').value==='score';
   $('list').innerHTML=rows.map((l,i)=>{
     const msg='hi, saw your listing on '+l.site+' for '+l.title+' ('+rm(l.rent_rm)+'). is it still available? can i view this week?\n'+l.listing_url;
