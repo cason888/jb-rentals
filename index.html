@@ -12,6 +12,7 @@ h1{margin:0 0 4px;font-size:26px;letter-spacing:-.02em}
 header p{margin:0;color:var(--mute);font-size:14px}
 .bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
 .bar div{max-width:1100px;margin:auto;padding:10px 16px;display:flex;gap:8px;overflow-x:auto}
+.bar .gy{padding-top:0;align-items:center;font-size:14px;overflow:visible}.gy label{white-space:nowrap}.gy input{flex:1;min-width:0;accent-color:var(--pick)}
 select{font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 article{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
@@ -47,16 +48,15 @@ h2{margin:0;font-size:15px;font-weight:600}
 footer{max-width:1100px;margin:auto;padding:8px 16px 40px;color:var(--mute);font-size:13px}
 </style></head><body>
 <header><h1>JB rentals, best value</h1>
-<p>Whole homes you can rent now, ranked for you. Score is looks, walk to Anytime Fitness, move-in ready, area, flex and price. Swipe the photos. Checked 2026-12-07. Tap the green button to ask on WhatsApp. <span id="live"></span></p></header>
+<p>Whole homes you can rent now, ranked for you. Score is looks, walk to Anytime Fitness, move-in ready, area, flex and price. Swipe the photos. Checked 2026-12-08. Tap the green button to ask on WhatsApp. <span id="live"></span></p></header>
 <div class="bar"><div>
 <select id="type"><option value="">House and condo</option><option value="landed">Landed house</option><option value="condo">Condo</option></select>
 <select id="max"><option value="">Any rent</option><option value="2000">Up to RM2,000</option><option value="3000">Up to RM3,000</option><option value="4500">Up to RM4,500</option><option value="7000">Up to RM7,000</option></select>
 <select id="area"><option value="">All areas</option></select>
-<select id="gym"><option value="12">Gym walk about 10 min</option><option value="20">Gym walk up to 20 min</option><option value="">Any gym distance</option></select>
 <select id="furn"><option value="fully">Fully furnished</option><option value="">Any furnishing</option></select>
 <select id="view"><option value="">All homes</option><option value="star">My stars</option><option value="their">Their stars</option><option value="both">We both like</option><option value="hid">Hidden by me</option></select>
-<select id="sort"><option value="score">My ranking</option><option value="looks">Nicest looking first</option><option value="psf">Most space per ringgit</option><option value="rent_rm">Cheapest first</option><option value="new">Newest first</option></select>
-</div></div>
+<select id="sort"><option value="score">My ranking</option><option value="walk">Closest gym first</option><option value="looks">Nicest looking first</option><option value="psf">Most space per ringgit</option><option value="rent_rm">Cheapest first</option><option value="new">Newest first</option></select>
+</div><div class="gy"><label for="gym">Walk to Anytime Fitness: <b id="gv"></b></label><input type="range" id="gym" min="2" max="31" value="12"></div></div>
 <details id="places"><summary>Places ranked</summary><div id="pl"></div></details>
 <p id="n"></p><main id="list"></main>
 <footer>Prices and numbers come from the live listings. Always view the home first. Never pay a deposit before you see it and sign.</footer>
@@ -66,7 +66,7 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c
 const rm=n=>'RM'+Number(n).toLocaleString('en-MY');
 $('area').innerHTML+=[...new Set(L.map(l=>l.area))].sort().map(a=>'<option>'+esc(a)+'</option>').join('');
 const TIER={S:['S tier. Go see these first','Look great, gym is a short walk, good area, fair price'],A:['A tier. Strong','One small thing short of S'],B:['B tier. Fine','Nice home, but the gym is far or the area is quiet'],C:['C tier. Skip unless you love it','Plain looks, not fully furnished, or far from everything']};
-const by={score:(x,y)=>y.score-x.score,looks:(x,y)=>(y.looks??0)-(x.looks??0)||x.rent_rm-y.rent_rm,new:(x,y)=>String(y.posted_date).localeCompare(String(x.posted_date)),psf:(x,y)=>(x.psf??9e9)-(y.psf??9e9),rent_rm:(x,y)=>x.rent_rm-y.rent_rm};
+const by={walk:(x,y)=>(x.walk??9e9)-(y.walk??9e9)||y.score-x.score,score:(x,y)=>y.score-x.score,looks:(x,y)=>(y.looks??0)-(x.looks??0)||x.rent_rm-y.rent_rm,new:(x,y)=>String(y.posted_date).localeCompare(String(x.posted_date)),psf:(x,y)=>(x.psf??9e9)-(y.psf??9e9),rent_rm:(x,y)=>x.rent_rm-y.rent_rm};
 // One shared list for two people, kept online by jb-list.ts. D holds everyone's marks, S is mine. A saved copy on the phone shows first.
 const WHO=['Cason','Chloe'],blank=()=>({star:{},home:{},place:{},area:{}}),API='https://jzdthyaaeqjygewetaoc.supabase.co/functions/v1/jb-list';
 let me=localStorage.jbrWho||'',D=Object.assign({Cason:blank(),Chloe:blank()},JSON.parse(localStorage.jbrAll||'{}')),S,other,only='',busy=0;
@@ -88,7 +88,7 @@ function places(pool){
   $('pl').innerHTML=ps.map((p,i)=>'<div class="pl'+(S.place[p.pk]||S.area[p.area]?' off':'')+'"><div><b>#'+(i+1)+' '+esc(p.name)+'</b> · '+p.tier+' tier · '+p.best+'/100<small>'+esc(p.area)+' · '+p.n+(p.n>1?' homes':' home')+' from '+rm(p.from)+(p.walk!=null?' · gym '+p.walk+' min walk':'')+'</small></div><button data-a="only" data-k="'+esc(p.pk)+'">'+(only===p.pk?'Show all':'Only this')+'</button><button data-a="place" data-k="'+esc(p.pk)+'">'+(S.place[p.pk]?'Bring back':'Hide')+'</button></div>').join('');
 }
 function draw(){
-  const t=$('type').value,m=+$('max').value,a=$('area').value,f=$('furn').value,g=+$('gym').value;
+  const t=$('type').value,m=+$('max').value,a=$('area').value,f=$('furn').value,g=+$('gym').value%31;$('gv').textContent=g?'up to '+g+' min':'any distance';
   const v=$('view').value;
   const pool=L.filter(l=>(!t||l.type===t)&&(!m||l.rent_rm<=m)&&(!a||l.area===a)&&(!f||/fully/i.test(l.furnishing))&&(!g||l.walk!=null&&l.walk<=g));places(pool);
   const mine=l=>S.star[l.listing_url],is={hid,their:l=>likes(l).length,both:l=>mine(l)&&likes(l).length,star:l=>mine(l)&&!hid(l),'':l=>!hid(l)},show=is[v];
@@ -114,6 +114,6 @@ function draw(){
     +'<div class="hide">'+(hid(l)?'Bring back:':'Not for me:')+[['home',l.listing_url,'this home'],['place',l.pk,'all of '+l.place],['area',l.area,'all of '+l.area]].filter(x=>!hid(l)||S[x[0]][x[1]]).map(x=>'<button data-a="'+x[0]+'" data-k="'+esc(x[1])+'">'+esc(x[2])+'</button>').join('')+nope(l).map(w=>' · '+w+' hid this').join('')+'</div></div></article>';
   }).join('');
 }
-document.querySelectorAll('select').forEach(e=>e.onchange=draw);use();draw();sync();
+document.querySelectorAll('select').forEach(e=>e.onchange=draw);$('gym').oninput=draw;use();draw();sync();
 setInterval(()=>document.hidden||busy||sync(),8000);document.onvisibilitychange=()=>document.hidden||sync();
 </script></body></html>
